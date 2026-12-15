@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Passport Chip Reader – Host</title>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<style>
+  :root { --navy:#0B3D91; --gold:#F2B705; --bg:#f5f7fb; --line:#dde3ee; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:#1b2330; }
+  header { background:var(--navy); color:#fff; padding:16px 20px; font-weight:700; font-size:19px; }
+  main { max-width:760px; margin:0 auto; padding:20px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:20px; margin-bottom:18px; }
+  h2 { margin:0 0 12px; font-size:18px; color:var(--navy); }
+  p.small { color:#5b6577; font-size:14px; margin:6px 0; }
+  input[type=text], textarea { width:100%; padding:11px; border:1px solid var(--line); border-radius:8px; font-size:15px; font-family:inherit; }
+  textarea { min-height:90px; font-family:ui-monospace,monospace; font-size:12px; }
+  button, .btn { background:var(--navy); color:#fff; border:0; border-radius:8px; padding:11px 16px; font-size:15px; cursor:pointer; text-decoration:none; display:inline-block; margin:6px 6px 0 0; }
+  button.ghost, .btn.ghost { background:#fff; color:var(--navy); border:1px solid var(--navy); }
+  button.danger { background:#fff; color:#b3261e; border:1px solid #b3261e; }
+  .row { display:flex; gap:20px; flex-wrap:wrap; align-items:flex-start; }
+  #qr svg { width:190px; height:190px; }
+  .link { word-break:break-all; background:#f0f3f9; padding:10px; border-radius:8px; font-size:13px; font-family:ui-monospace,monospace; }
+  .drop { border:2px dashed var(--line); border-radius:10px; padding:22px; text-align:center; color:#5b6577; }
+  .drop.over { border-color:var(--navy); background:#eef3ff; }
+  table { width:100%; border-collapse:collapse; }
+  td { padding:8px 4px; border-bottom:1px solid var(--line); font-size:15px; }
+  td:first-child { color:#5b6577; width:42%; }
+  .warn { background:#fff6dc; border:1px solid #f0d98a; padding:10px 12px; border-radius:8px; font-size:14px; }
+  .err { color:#b3261e; font-weight:600; }
+  .guest-photo { max-width:160px; border-radius:8px; border:1px solid var(--line); }
+  .hidden { display:none; }
+  .big { font-size:22px; font-weight:700; color:var(--navy); }
+  @media print { header, .noprint { display:none; } .card { border:0; } }
+</style>
+</head>
+<body>
+<header id="title">Passport Chip Reader – Host</header>
+<main>
+
+<!-- ===== Guest landing (opened from a host link) ===== -->
+<section id="guest" class="hidden">
+  <div class="card">
+    <p id="g_from" class="small"></p>
+    <div id="g_host" class="big"></div>
+    <p id="g_step1"></p>
+    <a id="g_open" class="btn" href="#"></a>
+    <p id="g_step2" class="small" style="margin-top:18px"></p>
+    <div id="g_code" class="link"></div>
+    <button id="g_copy" class="ghost"></button>
+    <p id="g_install" class="small" style="margin-top:18px"></p>
+  </div>
+</section>
+
+<!-- ===== Host dashboard ===== -->
+<section id="host" class="hidden">
+
+  <div id="setup" class="card hidden">
+    <h2>1. Create your host key</h2>
+    <p class="small">Your key is created in this browser and never leaves it. Guests' files can only be opened here (or with your key backup).</p>
+    <input id="hostName" type="text" placeholder="Your name or property name, e.g. Villa Mare – Anna" maxlength="60">
+    <button id="createBtn">Create key</button>
+  </div>
+
+  <div id="ready" class="hidden">
+    <div class="card">
+      <h2>Your guest link</h2>
+      <div class="row">
+        <div style="flex:1;min-width:260px">
+          <p class="small">Send this link to every guest (e.g. in the booking app). Data they send can only be opened by you.</p>
+          <div id="myLink" class="link"></div>
+          <button id="copyLink">Copy link</button>
+          <p class="small" id="hostLabel"></p>
+        </div>
+        <div id="qr"></div>
+      </div>
+    </div>
+
+    <div class="card noprint">
+      <h2>Open a guest file</h2>
+      <div id="drop" class="drop">Drop the <b>.pcr</b> file here, or
+        <input id="fileInput" type="file" accept=".pcr,text/plain">
+      </div>
+      <p class="small">…or paste the text that starts with <code>PCR1:</code></p>
+      <textarea id="pasteBox" placeholder="PCR1:..."></textarea>
+      <button id="openBtn">Open</button>
+      <p id="openErr" class="err"></p>
+    </div>
+
+    <div id="guestCard" class="card hidden">
+      <h2>Guest data</h2>
+      <div class="row">
+        <img id="gPhoto" class="guest-photo hidden" alt="">
+        <table id="gTable" style="flex:1;min-width:260px"></table>
+      </div>
+      <p id="gNote" class="small"></p>
+      <div class="noprint">
+        <button id="printBtn" class="ghost">Print</button>
+        <button id="csvBtn" class="ghost">Download CSV</button>
+        <button id="clearBtn" class="ghost">Close</button>
+      </div>
+    </div>
+
+    <div class="card noprint">
+      <h2>Key backup</h2>
+      <div class="warn">If you clear this browser or use another computer, you need the backup file to open guest files. Keep it private – anyone with it can open your guests' files.</div>
+      <button id="backupBtn">Download key backup</button>
+      <button id="restoreBtn2" class="ghost">Load key backup</button>
+      <button id="deleteBtn" class="danger">Delete key from this browser</button>
+    </div>
+  </div>
+
+  <div id="restoreCard" class="card noprint">
+    <p class="small">Already have a key backup? <a href="#" id="restoreLink">Load key backup</a></p>
+    <input id="restoreInput" type="file" accept=".json" class="hidden">
+  </div>
+</section>
+</main>
+
+<script>
+/* ---------- settings ---------- */
+// Android package name of the app (must match applicationId in app/build.gradle.kts)
+const APP_PACKAGE = "com.ali.passportchipreader";
+// Where guests can download the app (Play Store link later). Leave "" if you send the APK yourself.
+const APP_DOWNLOAD_URL = "";
+
+/* ---------- crypto (must match HostCrypto.kt) ---------- */
+const subtle = crypto.subtle, enc = new TextEncoder(), dec = new TextDecoder();
+const STORE = "pcr_host_v1";
+
+function b64url(bytes){ let s=""; bytes.forEach(b=>s+=String.fromCharCode(b)); return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); }
+function fromB64(s){ s=s.replace(/-/g,"+").replace(/_/g,"/"); while(s.length%4) s+="="; return Uint8Array.from(atob(s),c=>c.charCodeAt(0)); }
+
+async function makeCode(pubKey, name){
+  const raw = new Uint8Array(await subtle.exportKey("raw", pubKey));
+  const n = enc.encode(name);
+  const out = new Uint8Array(66 + n.length); out[0]=1; out.set(raw,1); out.set(n,66);
+  return b64url(out);
+}
+async function openPackage(privKey, text){
+  const data = fromB64(text.trim().replace(/^PCR1:/,"").replace(/\s+/g,""));
+  const eph = data.slice(0,65), iv = data.slice(65,77), ct = data.slice(77);
+  const ephKey = await subtle.importKey("raw", eph, {name:"ECDH", namedCurve:"P-256"}, false, []);
+  const bits = await subtle.deriveBits({name:"ECDH", public:ephKey}, privKey, 256);
+  const hk = await subtle.importKey("raw", bits, "HKDF", false, ["deriveKey"]);
+  const aes = await subtle.deriveKey({name:"HKDF", hash:"SHA-256", salt:new Uint8Array(32), info:enc.encode("PCR-v1")},
+                                     hk, {name:"AES-GCM", length:256}, false, ["decrypt"]);
+  return JSON.parse(dec.decode(await subtle.decrypt({name:"AES-GCM", iv}, aes, ct)));
+}
+
+/* ---------- storage ---------- */
+function loadStored(){ try { return JSON.parse(localStorage.getItem(STORE)); } catch(e){ return null; } }
+function saveStored(o){ try { localStorage.setItem(STORE, JSON.stringify(o)); } catch(e){} }
+let state = null; // {name, code, priv(jwk)}
+let privKey = null;
+let lastGuest = null;
+
+async function activate(s){
+  privKey = await subtle.importKey("jwk", s.priv, {name:"ECDH", namedCurve:"P-256"}, false, ["deriveBits"]);
+  state = s; saveStored(s); showReady();
+}
+
+/* ---------- host dashboard ---------- */
+const $ = id => document.getElementById(id);
+
+function guestLink(){ return location.origin + location.pathname + "#k=" + state.code; }
+
+function showReady(){
+  $("setup").classList.add("hidden"); $("restoreCard").classList.add("hidden"); $("ready").classList.remove("hidden");
+  $("myLink").textContent = guestLink();
+  $("hostLabel").textContent = "Guests will see: " + state.name;
+  if (window.qrcode){ const q = qrcode(0,"M"); q.addData(guestLink()); q.make(); $("qr").innerHTML = q.createSvgTag({scalable:true, margin:2}); }
+}
+
+$("createBtn").onclick = async () => {
+  const name = $("hostName").value.trim();
+  if (!name){ $("hostName").focus(); return; }
+  const kp = await subtle.generateKey({name:"ECDH", namedCurve:"P-256"}, true, ["deriveBits"]);
+  const code = await makeCode(kp.publicKey, name);
+  const priv = await subtle.exportKey("jwk", kp.privateKey);
+  await activate({name, code, priv});
+};
+
+$("copyLink").onclick = () => navigator.clipboard.writeText(guestLink()).then(()=>{ $("copyLink").textContent="Copied ✓"; setTimeout(()=>$("copyLink").textContent="Copy link",1500); });
+
+$("backupBtn").onclick = () => {
+  const blob = new Blob([JSON.stringify(state)], {type:"application/json"});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+  a.download = "host-key-backup.json"; a.click();
+};
+function pickRestore(e){ e.preventDefault(); $("restoreInput").click(); }
+$("restoreLink").onclick = pickRestore; $("restoreBtn2").onclick = pickRestore;
+$("restoreInput").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { const s = JSON.parse(await f.text()); if (!s.priv || !s.code) throw 0; await activate(s); }
+  catch(err){ $("openErr").textContent = "This is not a valid key backup."; }
+};
+$("deleteBtn").onclick = () => {
+  if (!confirm("Delete the key from this browser? Without a backup you cannot open guest files any more.")) return;
+  try { localStorage.removeItem(STORE); } catch(e){}
+  location.reload();
+};
+
+/* ---------- open guest file ---------- */
+async function tryOpen(text){
+  $("openErr").textContent = "";
+  try { showGuest(await openPackage(privKey, text)); }
+  catch(e){ $("openErr").textContent = "Could not open. This file was made for a different host key, or it is damaged."; }
+}
+$("openBtn").onclick = () => tryOpen($("pasteBox").value);
+$("fileInput").onchange = async e => { const f=e.target.files[0]; if (f) tryOpen(await f.text()); e.target.value=""; };
+const drop = $("drop");
+drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = async e => { e.preventDefault(); drop.classList.remove("over"); const f=e.dataTransfer.files[0]; if (f) tryOpen(await f.text()); };
+
+function fmtDate(yymmdd, birth){
+  if (!/^\d{6}$/.test(yymmdd||"")) return yymmdd||"";
+  const yy=+yymmdd.slice(0,2), now=new Date().getFullYear()%100;
+  const year = (birth && yy>now ? 1900 : 2000) + yy;
+  return yymmdd.slice(4,6)+"."+yymmdd.slice(2,4)+"."+year;
+}
+const FIELDS = [
+  ["Surname","surname"],["Given names","givenNames"],["Document number","documentNumber"],
+  ["Nationality","nationality"],["Date of birth","birthDate",d=>fmtDate(d,true)],["Sex","sex",s=>(s||"").slice(0,1)],
+  ["Expiry date","expiryDate",d=>fmtDate(d,false)],["Issuing country","issuingState"],["Document type","documentType"],
+  ["Personal number","personalNumber"],["Sent at (UTC)","createdAt"]
+];
+function showGuest(g){
+  lastGuest = g;
+  const t = $("gTable"); t.innerHTML = "";
+  for (const [label,key,fn] of FIELDS){
+    const v = fn ? fn(g[key]) : (g[key]||"");
+    if (!v && key==="personalNumber") continue;
+    const tr = document.createElement("tr");
+    const a = document.createElement("td"); a.textContent = label;
+    const b = document.createElement("td"); b.textContent = v || "—";
+    tr.append(a,b); t.append(tr);
+  }
+  const img = $("gPhoto");
+  if (g.photo){
+    img.onerror = () => { img.classList.add("hidden"); $("gNote").textContent = "The photo is in JPEG 2000 format, which this browser cannot show (Safari can)."; };
+    img.onload = () => img.classList.remove("hidden");
+    img.src = "data:" + (g.photoMime||"image/jp2") + ";base64," + g.photo;
+  } else img.classList.add("hidden");
+  $("gNote").textContent = "Read from the passport chip" + (g.accessMethod ? " (" + g.accessMethod + ")" : "") + ". The guest agreed to send this data to you. Delete it when you no longer need it.";
+  $("guestCard").classList.remove("hidden");
+  $("pasteBox").value = "";
+}
+$("printBtn").onclick = () => window.print();
+$("clearBtn").onclick = () => { lastGuest=null; $("guestCard").classList.add("hidden"); $("gTable").innerHTML=""; $("gPhoto").src=""; };
+$("csvBtn").onclick = () => {
+  if (!lastGuest) return;
+  const q = s => '"' + String(s??"").replace(/"/g,'""') + '"';
+  const head = FIELDS.map(f=>q(f[0])).join(",");
+  const row = FIELDS.map(([_,k,fn])=>q(fn?fn(lastGuest[k]):lastGuest[k])).join(",");
+  const blob = new Blob(["﻿"+head+"\n"+row+"\n"], {type:"text/csv"});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+  a.download = "guest_" + (lastGuest.surname||"data").replace(/\W+/g,"_") + ".csv"; a.click();
+};
+
+/* ---------- guest landing ---------- */
+const G = {
+ en:{from:"Your host",s1:"1. Open this link in the Passport Chip Reader app:",open:"Open in the app",s2:"2. If the button does not work, copy this code and paste it in the app (“Paste host link or code”):",copy:"Copy code",copied:"Copied ✓",inst:"You need the Passport Chip Reader app on an Android phone with NFC."},
+ tr:{from:"Ev sahibiniz",s1:"1. Bu linki Passport Chip Reader uygulamasında açın:",open:"Uygulamada aç",s2:"2. Düğme çalışmazsa bu kodu kopyalayıp uygulamaya yapıştırın (“Ev sahibi linkini veya kodunu yapıştır”):",copy:"Kodu kopyala",copied:"Kopyalandı ✓",inst:"NFC'li bir Android telefonda Passport Chip Reader uygulaması gerekir."},
+ de:{from:"Ihr Gastgeber",s1:"1. Öffnen Sie diesen Link in der App Passport Chip Reader:",open:"In der App öffnen",s2:"2. Falls die Schaltfläche nicht funktioniert, kopieren Sie diesen Code und fügen Sie ihn in der App ein:",copy:"Code kopieren",copied:"Kopiert ✓",inst:"Sie benötigen die App Passport Chip Reader auf einem Android-Telefon mit NFC."},
+ it:{from:"Il tuo host",s1:"1. Apri questo link nell'app Passport Chip Reader:",open:"Apri nell'app",s2:"2. Se il pulsante non funziona, copia questo codice e incollalo nell'app:",copy:"Copia codice",copied:"Copiato ✓",inst:"Serve l'app Passport Chip Reader su un telefono Android con NFC."},
+ es:{from:"Tu anfitrión",s1:"1. Abre este enlace en la app Passport Chip Reader:",open:"Abrir en la app",s2:"2. Si el botón no funciona, copia este código y pégalo en la app:",copy:"Copiar código",copied:"Copiado ✓",inst:"Necesitas la app Passport Chip Reader en un teléfono Android con NFC."},
+ fr:{from:"Votre hôte",s1:"1. Ouvrez ce lien dans l'application Passport Chip Reader :",open:"Ouvrir dans l'application",s2:"2. Si le bouton ne fonctionne pas, copiez ce code et collez-le dans l'application :",copy:"Copier le code",copied:"Copié ✓",inst:"Il faut l'application Passport Chip Reader sur un téléphone Android avec NFC."},
+ ru:{from:"Ваш хозяин",s1:"1. Откройте эту ссылку в приложении Passport Chip Reader:",open:"Открыть в приложении",s2:"2. Если кнопка не работает, скопируйте код и вставьте его в приложении:",copy:"Скопировать код",copied:"Скопировано ✓",inst:"Нужно приложение Passport Chip Reader на Android-телефоне с NFC."},
+ ar:{from:"مضيفك",s1:"1. افتح هذا الرابط في تطبيق Passport Chip Reader:",open:"فتح في التطبيق",s2:"2. إذا لم يعمل الزر، انسخ هذا الرمز والصقه في التطبيق:",copy:"نسخ الرمز",copied:"تم النسخ ✓",inst:"تحتاج إلى تطبيق Passport Chip Reader على هاتف Android يدعم NFC."}
+};
+function showGuestLanding(code){
+  const lang = (navigator.language||"en").slice(0,2); const L = G[lang] || G.en;
+  if (lang==="ar") document.documentElement.dir = "rtl";
+  document.documentElement.lang = lang;
+  let name = "";
+  try { const b = fromB64(code); name = dec.decode(b.slice(66)); } catch(e){}
+  $("title").textContent = "Passport Chip Reader";
+  $("g_from").textContent = L.from; $("g_host").textContent = name;
+  $("g_step1").textContent = L.s1; $("g_open").textContent = L.open;
+  const fallback = encodeURIComponent(location.href.split("#")[0] + "#k=" + code);
+  $("g_open").href = "intent://open?k=" + code + "#Intent;scheme=passportchip;package=" + APP_PACKAGE +
+                     ";S.browser_fallback_url=" + fallback + ";end";
+  $("g_step2").textContent = L.s2; $("g_code").textContent = code;
+  $("g_copy").textContent = L.copy;
+  $("g_copy").onclick = () => navigator.clipboard.writeText(code).then(()=>$("g_copy").textContent=L.copied);
+  $("g_install").textContent = L.inst;
+  if (APP_DOWNLOAD_URL){ const a=document.createElement("a"); a.href=APP_DOWNLOAD_URL; a.textContent=" ↓"; $("g_install").append(a); }
+  $("guest").classList.remove("hidden");
+}
+
+/* ---------- start ---------- */
+(async () => {
+  const m = location.hash.match(/k=([A-Za-z0-9_\-]+)/);
+  if (m) { showGuestLanding(m[1]); return; }
+  $("host").classList.remove("hidden");
+  const s = loadStored();
+  if (s) { try { await activate(s); return; } catch(e){} }
+  $("setup").classList.remove("hidden");
+})();
+</script>
+</body>
+</html>
